@@ -1,3 +1,4 @@
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -26,6 +27,7 @@ def prep_df(df: pd.DataFrame, year_label: str) -> pd.DataFrame:
 
     out["연도"] = year_label
     out["월"] = out["대여일자"].dt.month
+    out["월_라벨"] = out["월"].astype(str) + "월"
     out["월일"] = out["대여일자"].dt.strftime("%m-%d")
 
     dow_map = {0: "월", 1: "화", 2: "수", 3: "목", 4: "금", 5: "토", 6: "일"}
@@ -64,30 +66,68 @@ df_all = pd.concat([df_24, df_26], ignore_index=True)
 st.divider()
 st.subheader("3. 핵심 시각화 (3종)")
 
-# 시각화 1: 월별 일평균 대여건수
+# 시각화 1: 월별 일평균 대여건수 (좌우 나란히 비교)
 st.markdown("#### 시각화 1. 월별 일평균 대여건수 비교 (2024 vs 2026)")
-monthly_pivot = (
-    df_all.groupby(["월", "연도"], observed=False)["대여건수"]
+month_order = [f"{m}월" for m in range(1, 7)]
+m_df = (
+    df_all.groupby(["월", "월_라벨", "연도"], observed=False)["대여건수"]
     .mean()
-    .unstack()
-    .round(0)
+    .reset_index()
 )
-monthly_pivot.index = [f"{m}월" for m in monthly_pivot.index]
-st.bar_chart(monthly_pivot)
 
-# 시각화 2: 상반기 일별 대여건수 추이 (월-일 기준 정렬)
+month_chart = (
+    alt.Chart(m_df)
+    .mark_bar()
+    .encode(
+        x=alt.X("연도:N", title=None, axis=alt.Axis(labels=False, ticks=False)),
+        y=alt.Y("대여건수:Q", title="일평균 대여건수(건)"),
+        color=alt.Color("연도:N", title="연도"),
+        tooltip=[
+            alt.Tooltip("월_라벨:N", title="월"),
+            alt.Tooltip("연도:N", title="연도"),
+            alt.Tooltip("대여건수:Q", title="일평균 대여건수", format=",.0f"),
+        ],
+    )
+    .properties(width=75, height=280)
+    .facet(
+        column=alt.Column("월_라벨:N", title="월", sort=month_order, header=alt.Header(labelAngle=0))
+    )
+)
+st.altair_chart(month_chart)
+
+# 시각화 2: 1~6월 일별 대여건수 추이
 st.markdown("#### 시각화 2. 1~6월 일별 대여건수 추이 비교")
 daily_pivot = df_all.pivot_table(
     index="월일", columns="연도", values="대여건수", aggfunc="mean"
 ).sort_index()
 st.line_chart(daily_pivot)
 
-# 시각화 3: 요일별 일평균 대여건수
-st.markdown("#### 시각화 3. 요일별 일평균 대여건수 비교")
-dow_pivot = (
+# 시각화 3: 요일별 일평균 대여건수 (좌우 나란히 비교)
+st.markdown("#### 시각화 3. 요일별 일평균 대여건수 비교 (2024 vs 2026)")
+dow_order = ["월", "화", "수", "목", "금", "토", "일"]
+d_df = (
     df_all.groupby(["요일", "연도"], observed=False)["대여건수"]
     .mean()
-    .unstack()
-    .round(0)
+    .reset_index()
 )
-st.bar_chart(dow_pivot)
+d_df["요일_str"] = d_df["요일"].astype(str)
+
+dow_chart = (
+    alt.Chart(d_df)
+    .mark_bar()
+    .encode(
+        x=alt.X("연도:N", title=None, axis=alt.Axis(labels=False, ticks=False)),
+        y=alt.Y("대여건수:Q", title="일평균 대여건수(건)"),
+        color=alt.Color("연도:N", title="연도"),
+        tooltip=[
+            alt.Tooltip("요일_str:N", title="요일"),
+            alt.Tooltip("연도:N", title="연도"),
+            alt.Tooltip("대여건수:Q", title="일평균 대여건수", format=",.0f"),
+        ],
+    )
+    .properties(width=75, height=280)
+    .facet(
+        column=alt.Column("요일_str:N", title="요일", sort=dow_order, header=alt.Header(labelAngle=0))
+    )
+)
+st.altair_chart(dow_chart)
